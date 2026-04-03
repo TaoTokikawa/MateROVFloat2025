@@ -57,7 +57,7 @@ void theaterChase(uint32_t c, uint8_t wait);  // function for how the light shou
 void initializeComponents();                  // booting up the float
 void logDataToEEPROM();                       // write data to the eeprom
 void readDataFromEEPROM();                    // read the data to transmit
-void handleDescent();                         //descend the float to target depth and record data points while it ascends
+void handleDescent();                         //descend the float to target depth and record data points at target depth
 void transmitData();                          //helper function to print all EEPROM data points and erase memory after
 
 void setup() {
@@ -271,15 +271,15 @@ void handleDescent() {
 
   //continuously check the depth of the float until target depth is reached OR hard coded time limit isreached
   while (true) {
-    //datapoints_counter++;
-    delay(5000);  // 1 second delay for data collection
+    delay(1000);  // 1 second delay for data collection during testing
     previous_outer_pressure = outer_pressure;
-    logDataToEEPROM();
+    //logDataToEEPROM(); //unused since EEPROM cannot hold all points
 
     float pressureKPA = barometricSensor.getPressure();
     //freshwater approximation of depth
     float depth = (pressureKPA - 101.325) / 9.8;
 
+    //target depth reached
     if(depth >= (targetDepth - depthTolerance) && depth <= (targetDepth + depthTolerance)){
       softSerial.println("Reached tagret depth.");
       break;
@@ -311,16 +311,18 @@ void handleDescent() {
     //freshwater approximation
     float depth = (pressureKPA - 101.325) / 9.8;
     logDataToEEPROM();
+
+    //track data when depth is in range
     if(depth >= (targetDepth - depthTolerance) && depth <= (targetDepth + depthTolerance)){
       sampleCount++;
       softSerial.print("Sample ");
       softSerial.print(sampleCount);
       softSerial.println(" in range.");
     }
-    else{
-      //sampleCount++; // JUST FOR TESTING, REMOVE IN PROD.
+    else{ //out of range
+      sampleCount++;
       softSerial.print("Sample ");
-      softSerial.print(sampleCount + 1);
+      softSerial.print(sampleCount);
       softSerial.println(" out of range.");
     }
     delay(packetInterval);
@@ -343,16 +345,19 @@ void handleDescent() {
   //ascending procedure
   while(true){
     //datapoints_counter++;
-    delay(5000);  // 5 second delay for data collection for now
-    previous_outer_pressure = outer_pressure;
-    logDataToEEPROM();
+    delay(1000);  // 1 second delay
+    outer_pressure = barometricSensor.getPressure();
+    //logDataToEEPROM();
     if (millis() - ascendStartTime > maxAscendTime) {
       softSerial.println("Reached maximum ascent time. Assuming the float has reached the surface.");
+      break;
     }
 
     if ((millis() - ascendStartTime > 20000) && abs(outer_pressure - previous_outer_pressure) <= 1.0) {
       softSerial.println("Detected minimal pressure change. Assuming the float has reached the surface.");
+      break;
     }
+    previous_outer_pressure = outer_pressure;
   } 
   
   digitalWrite(pump, LOW);
